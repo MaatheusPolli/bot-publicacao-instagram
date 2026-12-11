@@ -1,0 +1,43 @@
+# Bot de publicação para Instagram
+
+MVP local para cadastrar carros e mídias, planejar até 10 Stories por dia, publicar em rodízio, acompanhar histórico, pausar a operação e receber alertas. Há um modo de demonstração que simula a publicação.
+
+## Demonstração local
+
+Requer Node.js 24, `ffprobe` e `ffmpeg` no PATH. No PowerShell:
+
+```powershell
+$env:APP_PASSWORD = 'escolha-uma-senha-forte'
+$env:DEMO_MODE = 'true'
+npm test
+npm start
+```
+
+Abra `http://localhost:3000`. Cadastre um carro, envie um JPEG pela página `/upload` ou cadastre uma URL HTTPS pública, e planeje os próximos sete dias. Use **Publicar demonstração agora** para executar uma publicação simulada e vê-la no histórico sem esperar pelo próximo horário. Os dados ficam em `data/state.json`, ignorado pelo Git. O servidor escuta somente em `127.0.0.1` por padrão.
+
+## Publicação real
+
+Configure `APP_PASSWORD`, `IG_USER_ID`, `IG_ACCESS_TOKEN`, `IG_TOKEN_ISSUED_AT`, `IG_TOKEN_EXPIRES_AT` e `TOKEN_ENCRYPTION_KEY` como variáveis de ambiente; não use `DEMO_MODE=true`. As datas do token devem estar em ISO 8601. A chave deve ter 64 caracteres hexadecimais e ficar fora do repositório. O token é renovado quando faltar até sete dias para expirar e tiver ao menos 24 horas de idade; a cópia renovada fica criptografada em `data/token.json`.
+
+Para envio de arquivos pelo painel, configure `PUBLIC_BASE_URL` como a origem HTTPS pública que encaminha `/media/*` ao servidor. A Meta precisa alcançar essa URL. Também é possível cadastrar URLs HTTPS de mídias já hospedadas. O painel local deve ficar atrás de HTTPS e autenticação adicional antes de ser exposto à internet.
+
+O cadastro por URL em modo real baixa e analisa o arquivo antes de aceitá-lo. Configure os hosts permitidos em `ALLOWED_MEDIA_HOSTS` ou use o host de `PUBLIC_BASE_URL`. Redirecionamentos são recusados.
+
+Configure `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` para alertas externos de falha. Sem esses valores, as falhas aparecem apenas no painel. A integração usa o método [sendMessage da Bot API](https://core.telegram.org/bots/api#sendmessage).
+
+Antes de publicar na conta principal, siga [VALIDACAO_API.md](VALIDACAO_API.md) com uma conta de teste. O app e as permissões precisam ser configurados na Meta.
+
+## Comportamento e limites
+
+- O planejador cria até dez horários por dia, em Brasília. Marcar um carro como vendido cancela jobs pendentes imediatamente.
+- Uma falha conhecida gera alerta e até três tentativas, separadas por cinco minutos. Se o resultado da publicação for incerto, o job fica em `needs_review` para evitar repetição automática. Após conferir no Instagram, use os botões de confirmar, tentar novamente ou cancelar.
+- Uma interrupção enquanto um job está em processamento também exige revisão. Não há recuperação automática de um resultado que possa ter sido publicado.
+- O envio valida extensão, tamanho, dimensões, codec, áudio, FPS e duração com `ffprobe`. O serviço local mantém os arquivos no disco; não há R2, D1 ou Cloudflare Workers.
+- Antes de uma publicação real, o servidor consulta `content_publishing_limit`; quando a quota está esgotada, adia o job sem gastar tentativa.
+- Há backup local diário verificável e um endpoint `/health`. A implantação opcional com contêiner, volume persistente e HTTPS está em [docs/deploy.md](docs/deploy.md).
+- O teste de 70 Stories em sete dias é uma **simulação automatizada**. Nenhuma publicação real nem operação observada por sete dias foi executada neste ambiente, pois não há `.env`, conta de teste ou acervo de mídias disponível.
+- O arquivo [PLANEJAMENTO.md](PLANEJAMENTO.md) continua com critérios de aceite reais. A implementação local demonstra o fluxo, mas não comprova esses critérios externos.
+
+Execute `npm test` e `npm run check` para verificar o código.
+
+As verificações que dependem de configuração ou inspeção visual estão marcadas em [docs/pendencias-validacao.md](docs/pendencias-validacao.md).

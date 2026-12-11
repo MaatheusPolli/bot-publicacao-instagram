@@ -1,0 +1,10 @@
+node_modules/
+.env
+.dev.vars
+reports/
+data/
+
+docs/post-linkedin.md
+
+# Documentação interna: não versionar
+docs/
