@@ -1,0 +1,10 @@
+.env
+.git
+data
+reports
+node_modules
+tests
+docs
+*.md
+compose.yaml
+Caddyfile
