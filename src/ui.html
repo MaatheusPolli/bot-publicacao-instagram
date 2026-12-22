@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Publicação Instagram</title>
+<style>
+  body { font: 16px system-ui; margin: auto; max-width: 920px; padding: 20px; background: #f5f6f8; color: #17202a }
+  section { background: white; padding: 18px; margin: 16px 0; border-radius: 12px }
+  input, select, button { font: inherit; padding: 10px; margin: 4px; max-width: 100%; box-sizing: border-box }
+  button { background: #163b70; color: white; border: 0; border-radius: 6px; cursor: pointer }
+  li { margin: 8px 0; overflow-wrap: anywhere }
+  small { color: #555 }
+  label { display: block }
+</style>
+<h1>Publicação Instagram</h1>
+<section>
+  <label>Senha do painel <input id="password" type="password" autocomplete="current-password"></label>
+  <button id="login">Entrar</button>
+  <p id="error" role="alert"></p>
+</section>
+<main id="main" hidden>
+  <section>
+    <h2>Controle</h2>
+    <button id="pause"></button>
+    <button id="plan">Planejar 7 dias</button>
+    <button id="tick">Executar agora</button>
+    <button id="demo">Publicar demonstração agora</button>
+    <label>Horários em Brasília, separados por vírgula <input id="times"></label>
+    <button id="saveTimes">Salvar horários</button>
+  </section>
+  <section>
+    <h2>Carros</h2>
+    <form id="carForm">
+      <input name="name" placeholder="Nome do carro" required>
+      <select name="priority"><option value="normal">Normal</option><option value="high">Alta</option><option value="low">Baixa</option></select>
+      <button>Cadastrar</button>
+    </form>
+    <ul id="cars"></ul>
+  </section>
+  <section>
+    <h2>Mídias</h2>
+    <p><a href="/upload">Enviar arquivo de mídia</a></p>
+    <p><small>Também é possível cadastrar uma URL HTTPS pública de JPEG, MP4 ou MOV.</small></p>
+    <form id="mediaForm">
+      <select name="carId" id="carSelect"></select>
+      <input name="url" type="url" placeholder="URL pública" required>
+      <select name="type"><option value="story-image">Imagem</option><option value="story-video">Vídeo</option></select>
+      <button>Adicionar URL</button>
+    </form>
+    <ul id="media"></ul>
+  </section>
+  <section><h2>Calendário e histórico</h2><ul id="jobs"></ul></section>
+  <section><h2>Alertas</h2><ul id="alerts"></ul></section>
+</main>
+<script>
+let data = {};
+const $ = selector => document.querySelector(selector);
+const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+
+async function api(path, method = 'GET', value) {
+  const response = await fetch(path, {
+    method,
+    headers: { authorization: 'Bearer ' + $('#password').value, 'content-type': 'application/json' },
+    body: value === undefined ? undefined : JSON.stringify(value)
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error);
+  return result;
+}
+async function load() {
+  try { data = await api('/api/state'); $('#error').textContent = ''; $('#main').hidden = false; render(); }
+  catch (error) { $('#error').textContent = error.message; }
+}
+async function action(path, method, value) {
+  try { await api(path, method, value); await load(); }
+  catch (error) { $('#error').textContent = error.message; }
+}
+$('#login').onclick = load;
+$('#pause').onclick = () => action('/api/settings', 'PATCH', { paused: !data.paused });
+$('#plan').onclick = () => action('/api/plan', 'POST', {});
+$('#tick').onclick = () => action('/api/tick', 'POST', {});
+$('#demo').onclick = () => action('/api/demo/publish', 'POST', {});
+$('#saveTimes').onclick = () => action('/api/settings', 'PATCH', { times: $('#times').value.split(',').map(value => value.trim()) });
+$('#carForm').onsubmit = event => { event.preventDefault(); action('/api/cars', 'POST', Object.fromEntries(new FormData(event.target))); event.target.reset(); };
+$('#mediaForm').onsubmit = event => { event.preventDefault(); action('/api/media', 'POST', Object.fromEntries(new FormData(event.target))); event.target.reset(); };
+
+function render() {
+  $('#pause').textContent = data.paused ? 'Retomar tudo' : 'Pausar tudo';
+  $('#demo').hidden = !data.demoMode;
+  $('#times').value = data.times.join(', ');
+  $('#cars').innerHTML = data.cars.map(car => `<li>${esc(car.name)} — ${esc(car.status)} ${car.status === 'sold' ? '' : `<button data-car="${esc(car.id)}" data-status="paused">Pausar</button><button data-car="${esc(car.id)}" data-status="available">Ativar</button><button data-car="${esc(car.id)}" data-status="sold">Vendido</button>`}</li>`).join('');
+  $('#carSelect').innerHTML = data.cars.filter(car => car.status === 'available').map(car => `<option value="${esc(car.id)}">${esc(car.name)}</option>`).join('');
+  $('#media').innerHTML = data.media.map(media => `<li>${esc(data.cars.find(car => car.id === media.carId)?.name)} — ${esc(media.type)} — ${esc(media.url)}</li>`).join('');
+  $('#jobs').innerHTML = [...data.jobs].sort((a,b) => a.scheduledAt.localeCompare(b.scheduledAt)).map(job => {
+    const name = data.cars.find(car => car.id === job.carId)?.name;
+    const review = job.status === 'needs_review' ? `<button data-review="${esc(job.id)}" data-action="published">Confirmar</button><button data-review="${esc(job.id)}" data-action="retry">Tentar novamente</button><button data-review="${esc(job.id)}" data-action="cancel">Cancelar</button>` : '';
+    return `<li>${new Date(job.scheduledAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })} — ${esc(name)} — ${esc(job.status)} ${job.error ? '— ' + esc(job.error) : ''} ${review}</li>`;
+  }).join('');
+  $('#alerts').innerHTML = [...data.alerts].reverse().map(alert => `<li>${esc(alert.at)} — ${esc(alert.message)}</li>`).join('');
+}
+$('#cars').onclick = event => {
+  const button = event.target.closest('button[data-car]'); if (!button) return;
+  if (button.dataset.status === 'sold' && !confirm('Marcar como vendido?')) return;
+  action(`/api/cars/${encodeURIComponent(button.dataset.car)}`, 'PATCH', { status: button.dataset.status });
+};
+$('#jobs').onclick = event => {
+  const button = event.target.closest('button[data-review]'); if (!button) return;
+  const publishedId = button.dataset.action === 'published' ? prompt('ID da publicação confirmado no Instagram:') : undefined;
+  if (button.dataset.action === 'published' && !publishedId) return;
+  if (button.dataset.action === 'retry' && !confirm('Você conferiu que esta publicação não apareceu no Instagram?')) return;
+  action(`/api/jobs/${encodeURIComponent(button.dataset.review)}/review`, 'POST', { action: button.dataset.action, publishedId });
+};
+</script>
+</html>

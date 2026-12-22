@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Enviar mídia</title>
+<style>body{font:16px system-ui;max-width:600px;margin:auto;padding:20px}input,select,button{display:block;padding:10px;margin:10px 0;max-width:100%}button{background:#163b70;color:white;border:0;border-radius:6px}</style>
+<h1>Enviar mídia</h1>
+<p><a href="/">Voltar ao painel</a></p>
+<form id="form">
+  <label>Senha <input name="password" type="password" required></label>
+  <button type="button" id="loadCars">Carregar carros</button>
+  <label>Carro <select name="carId" required></select></label>
+  <label>Tipo <select name="type"><option value="story-image">Imagem</option><option value="story-video">Vídeo</option></select></label>
+  <label>Arquivo <input name="file" type="file" accept=".jpg,.jpeg,.mp4,.mov" required></label>
+  <button>Enviar</button>
+</form>
+<p id="result" role="status"></p>
+<script>
+const form = document.querySelector('#form'); const output = document.querySelector('#result');
+document.querySelector('#loadCars').onclick = async () => {
+  const response = await fetch('/api/state', { headers: { authorization: 'Bearer ' + form.elements.password.value } });
+  const result = await response.json();
+  if (!response.ok) { output.textContent = result.error; return; }
+  const select = form.elements.carId; select.replaceChildren();
+  for (const car of result.cars.filter(item => item.status === 'available')) { const option = document.createElement('option'); option.value = car.id; option.textContent = car.name; select.append(option); }
+  output.textContent = select.options.length ? 'Escolha o carro e o arquivo.' : 'Cadastre um carro disponível no painel.';
+};
+form.onsubmit = async event => {
+  event.preventDefault();
+  const file = form.elements.file.files[0];
+  const query = new URLSearchParams({ carId: form.elements.carId.value, type: form.elements.type.value, filename: file.name });
+  const response = await fetch('/api/upload?' + query, { method: 'POST', headers: { authorization: 'Bearer ' + form.elements.password.value }, body: file });
+  const result = await response.json();
+  output.textContent = response.ok ? 'Mídia cadastrada: ' + result.media.id : 'Erro: ' + result.error;
+};
+</script>
+</html>
