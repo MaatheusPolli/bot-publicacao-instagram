@@ -30,9 +30,11 @@ Antes de publicar na conta principal, siga [VALIDACAO_API.md](VALIDACAO_API.md) 
 ## Comportamento e limites
 
 - O planejador cria até dez horários por dia, em Brasília. Marcar um carro como vendido cancela jobs pendentes imediatamente.
+- Alterações de pausa e horários são validadas antes de mudar o estado e revertidas se o salvamento falhar.
 - Uma falha conhecida gera alerta e até três tentativas, separadas por cinco minutos. Se o resultado da publicação for incerto, o job fica em `needs_review` para evitar repetição automática. Após conferir no Instagram, use os botões de confirmar, tentar novamente ou cancelar.
 - Uma interrupção enquanto um job está em processamento também exige revisão. Não há recuperação automática de um resultado que possa ter sido publicado.
 - O envio valida extensão, tamanho, dimensões, codec, áudio, FPS e duração com `ffprobe`. O serviço local mantém os arquivos no disco; não há R2, D1 ou Cloudflare Workers.
+- Se o salvamento do cadastro de mídia falhar, a referência é retirada do estado em memória; no upload, o arquivo também é removido.
 - Antes de uma publicação real, o servidor consulta `content_publishing_limit`; quando a quota está esgotada, adia o job sem gastar tentativa.
 - Há backup local diário verificável e um endpoint `/health`. A implantação opcional com contêiner, volume persistente e HTTPS está em [docs/deploy.md](docs/deploy.md).
 - O teste de 70 Stories em sete dias é uma **simulação automatizada**. Nenhuma publicação real nem operação observada por sete dias foi executada neste ambiente, pois não há `.env`, conta de teste ou acervo de mídias disponível.
