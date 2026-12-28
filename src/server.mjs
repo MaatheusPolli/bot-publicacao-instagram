@@ -12,6 +12,7 @@ import { validateRemoteMedia } from './remote-media.mjs';
 import { createBackup } from './backup.mjs';
 import { appendMedia, updateSettings } from './state.mjs';
 import { evaluateHealth } from './health.mjs';
+import { importMedia } from './import.mjs';
 
 const dataFile = resolve(process.env.DATA_FILE || 'data/state.json');
 const mediaDirectory = resolve(process.env.MEDIA_DIRECTORY || 'data/media');
@@ -163,6 +164,14 @@ async function handle(req, res) {
     }
     const result = await locked(async () => {
       const input = await body(req);
+      if (req.url === '/api/media/import' && req.method === 'POST') {
+        return importMedia(state, input.media, async media => {
+          if (process.env.DEMO_MODE === 'true') return;
+          const hosts = (process.env.ALLOWED_MEDIA_HOSTS || '').split(',').map(host => host.trim().toLowerCase()).filter(Boolean);
+          if (process.env.PUBLIC_BASE_URL) hosts.push(new URL(process.env.PUBLIC_BASE_URL).hostname.toLowerCase());
+          await validateRemoteMedia(media.url, media.type, { allowedHosts: hosts });
+        }, save);
+      }
       if (req.url === '/api/cars' && req.method === 'POST') {
         const car = createCar(input); state.cars.push(car); await save(); return car;
       }

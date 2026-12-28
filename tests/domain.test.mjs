@@ -2,6 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCar, createMedia, planSlots, markSold, claimDue, completeJob, failJob, holdJob, recoverInterrupted, resolveReview, deferJob } from '../src/domain.mjs';
 
+test('planning validates the entire batch before adding jobs', () => {
+  const state = { cars: [createCar({ id: 'a', name: 'A' })], media: [createMedia({ id: 'm', carId: 'a', url: 'https://x.test/a.jpg' })], jobs: [] };
+  assert.throws(() => planSlots(state, ['2027-01-01T08:00:00Z', 'invalid']));
+  assert.equal(state.jobs.length, 0);
+});
+
+test('equivalent instants create a single canonical job', () => {
+  const state = { cars: [createCar({ id: 'a', name: 'A' })], media: [createMedia({ id: 'm', carId: 'a', url: 'https://x.test/a.jpg' })], jobs: [] };
+  planSlots(state, ['2027-01-01T08:00:00Z', '2027-01-01T05:00:00-03:00']);
+  assert.equal(state.jobs.length, 1);
+  assert.equal(state.jobs[0].scheduledAt, '2027-01-01T08:00:00.000Z');
+});
+
 test('rodízio distribui carros e mídias sem repetir o carro em horários seguidos', () => {
   const state = { cars: [createCar({ id: 'a', name: 'A' }), createCar({ id: 'b', name: 'B' })], media: [createMedia({ id: '1', carId: 'a', url: 'https://x.test/1.jpg' }), createMedia({ id: '2', carId: 'a', url: 'https://x.test/2.jpg' }), createMedia({ id: '3', carId: 'b', url: 'https://x.test/3.jpg' })], jobs: [] };
   planSlots(state, ['2026-12-12T12:00:00.000Z', '2026-12-12T13:00:00.000Z', '2026-12-12T14:00:00.000Z']);

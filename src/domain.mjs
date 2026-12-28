@@ -18,9 +18,13 @@ export function createMedia({ id = randomUUID(), carId, url, type = 'story-image
 }
 
 export function planSlots(state, slots) {
-  for (const scheduledAt of slots) {
-    if (!Number.isFinite(Date.parse(scheduledAt))) throw new Error('Horário inválido');
-    if (state.jobs.some(job => job.scheduledAt === scheduledAt && job.status !== 'cancelled')) continue;
+  if (!Array.isArray(slots)) throw new Error('Horários inválidos');
+  const normalized = slots.map(value => {
+    if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) throw new Error('Horário inválido');
+    return new Date(value).toISOString();
+  }).sort();
+  for (const scheduledAt of normalized) {
+    if (state.jobs.some(job => Date.parse(job.scheduledAt) === Date.parse(scheduledAt) && job.status !== 'cancelled')) continue;
     const cars = state.cars.filter(car => car.status === 'available' && state.media.some(media => media.carId === car.id));
     if (!cars.length) continue;
     const recent = [...state.jobs].filter(job => job.status !== 'cancelled').sort((a,b) => a.scheduledAt.localeCompare(b.scheduledAt));

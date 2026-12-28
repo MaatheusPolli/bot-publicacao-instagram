@@ -2,6 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { appendMedia, updateSettings } from '../src/state.mjs';
 
+test('explicit invalid times are rejected before changing state', async () => {
+  for (const times of [null, false, 0, '', [['09:00']]]) {
+    const state = { paused: false, times: ['08:00'] };
+    let saved = false;
+    await assert.rejects(updateSettings(state, { paused: true, times }, async () => { saved = true; }));
+    assert.deepEqual(state, { paused: false, times: ['08:00'] });
+    assert.equal(saved, false);
+  }
+});
+
 test('falha ao salvar cadastro de mídia não deixa referência em memória', async () => {
   const state = { media: [{ id: 'antiga' }] };
   const media = { id: 'nova' };
