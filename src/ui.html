@@ -48,6 +48,14 @@
       <button>Adicionar URL</button>
     </form>
     <ul id="media"></ul>
+    <form id="importForm">
+      <label>Importar lista de mídias (JSON, até 100 linhas)
+        <input id="importFile" type="file" accept=".json,application/json" required>
+      </label>
+      <p><small>Lista de objetos com carId, url e type (story-image ou story-video). Duplicatas são ignoradas.</small></p>
+      <button id="importButton">Importar lista</button>
+      <p id="importResult" role="status"></p>
+    </form>
   </section>
   <section><h2>Calendário e histórico</h2><ul id="jobs"></ul></section>
   <section><h2>Alertas</h2><ul id="alerts"></ul></section>
@@ -76,6 +84,23 @@ async function action(path, method, value) {
   catch (error) { $('#error').textContent = error.message; }
 }
 $('#login').onclick = load;
+$('#importForm').onsubmit = async event => {
+  event.preventDefault();
+  const button = $('#importButton');
+  if (button.disabled) return;
+  button.disabled = true;
+  $('#importResult').textContent = '';
+  try {
+    const file = $('#importFile').files[0];
+    if (!file || file.size > 90000) throw new Error('Selecione um JSON de até 90 KB');
+    const media = JSON.parse(await file.text());
+    const result = await api('/api/media/import', 'POST', { media });
+    $('#importResult').textContent = `${result.imported} importadas; ${result.skipped} duplicatas ignoradas.`;
+    event.target.reset();
+    await load();
+  } catch (error) { $('#error').textContent = error.message; }
+  finally { button.disabled = false; }
+};
 $('#pause').onclick = () => action('/api/settings', 'PATCH', { paused: !data.paused });
 $('#plan').onclick = () => action('/api/plan', 'POST', {});
 $('#tick').onclick = () => action('/api/tick', 'POST', {});
