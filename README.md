@@ -42,4 +42,23 @@ Antes de publicar na conta principal, siga [VALIDACAO_API.md](VALIDACAO_API.md) 
 
 Execute `npm test` e `npm run check` para verificar o código.
 
+Ao atualizar configurações, `times` deve ser uma lista de até dez strings no
+formato `HH:mm`. Omitir o campo mantém os horários atuais; uma lista vazia os
+remove. Valores nulos, booleanos e listas aninhadas são rejeitados antes de
+alterar o estado ou salvar as configurações.
+
 As verificações que dependem de configuração ou inspeção visual estão marcadas em [docs/pendencias-validacao.md](docs/pendencias-validacao.md).
+
+
+O planejamento valida todos os horários antes de adicionar trabalhos e normaliza os instantes em UTC. Representações equivalentes do mesmo horário não geram duplicatas; um lote com horário inválido é rejeitado sem inclusão parcial.
+
+
+## Importação em lote de URLs
+
+No painel, selecione um arquivo JSON com uma lista de até 100 mídias (até 90 KB):
+
+```json
+[{"carId":"ID_DO_CARRO", "url":"https://exemplo.com/foto.jpg", "type":"story-image"}]
+```
+
+Use o ID de um carro disponível, obtido em `GET /api/state`. A API autenticada é `POST /api/media/import`, com corpo `{"media":[...]}`. Tipos: `story-image` e `story-video`. A importação ignora combinações carId/url/type já cadastradas e salva o lote de uma vez. Erros de validação ou persistência não deixam inclusões parciais. Em modo real, mantém a validação de mídia e hosts permitidos já existente. Esta entrega importa URLs, não pastas de arquivos nem feed/Reels. A análise das URLs ocorre sob o bloqueio de estado e pode atrasar outras operações durante o lote.
