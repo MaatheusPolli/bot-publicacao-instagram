@@ -25,6 +25,12 @@ test('fluxo HTTP: login, carro, mídia, fila, execução e histórico', async ()
     assert.ok(car.id);
     const media = (await call('/api/media','POST',{carId:car.id,url:'https://example.com/car.jpg'})).value;
     assert.ok(media.id);
+    const imported = await call('/api/media/import', 'POST', { media: [{ carId: car.id, url: 'https://example.com/second.jpg' }] });
+    assert.equal(imported.status, 200);
+    assert.equal(imported.value.imported, 1);
+    assert.equal((await call('/api/media/import', 'POST', { media: [] }, false)).status, 401);
+    assert.equal((await call('/api/media/import', 'POST', { media: [{ carId: 'unknown', url: 'https://example.com/third.jpg' }] })).status, 400);
+    assert.equal((await call('/api/state')).value.media.length, 2);
     const plan = (await call('/api/plan','POST',{})).value;
     assert.ok(plan.length);
     assert.equal(plan[0].carId,car.id);
