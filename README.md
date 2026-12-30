@@ -1,6 +1,6 @@
 # Bot de publicação para Instagram
 
-MVP local para cadastrar carros e mídias, planejar até 10 Stories por dia, publicar em rodízio, acompanhar histórico, pausar a operação e receber alertas. Há um modo de demonstração que simula a publicação.
+MVP local para cadastrar carros e mídias, planejar até 10 Stories por dia, além de feed, carrossel e Reels, publicar em rodízio, acompanhar histórico, pausar a operação e receber alertas. Há um modo de demonstração que simula a publicação.
 
 ## Demonstração local
 
@@ -14,6 +14,19 @@ npm start
 ```
 
 Abra `http://localhost:3000`. Cadastre um carro, envie um JPEG pela página `/upload` ou cadastre uma URL HTTPS pública, e planeje os próximos sete dias. Use **Publicar demonstração agora** para executar uma publicação simulada e vê-la no histórico sem esperar pelo próximo horário. Os dados ficam em `data/state.json`, ignorado pelo Git. O servidor escuta somente em `127.0.0.1` por padrão.
+
+## Feed, Reels e conteúdo
+
+- **Feed e Reels** vêm desligados. Ao ligar, há no máximo uma publicação por dia e por formato, para o carro mais atrasado no intervalo (global ou por carro; 0 exclui o carro).
+- **Horários perdidos:** publicação atrasada em mais de 2 horas (pausa, queda ou carro pausado) é cancelada, sem rajada ao retomar. Remover um horário cancela os Stories pendentes dele.
+- **Carrossel:** marque de 2 a 20 imagens de feed do mesmo carro. As imagens agrupadas deixam de ser publicadas sozinhas.
+- **Legendas:** modelos por nome de modelo do carro, montadas no momento do envio. Linhas com dado não cadastrado são omitidas.
+- **Preço na arte:** mídias marcadas com preço (ou geradas pelo sistema) são bloqueadas quando o preço do carro muda.
+- **Gerar conteúdo:** marque fotos enviadas como arquivo e gere arte (modelos `rodape` e `topo`) ou vídeo de 3 a 60 s. O som vem de `AUDIO_DIRECTORY`; use apenas áudio que você tem direito de publicar. Sem áudio, o vídeo sai em silêncio.
+- **Importar pasta:** configure `IMPORT_DIRECTORY` com `<nome do carro>/story|feed|reel/arquivo`. Arquivos soltos viram Story e subpastas de `feed/` viram carrossel. Os originais não mudam e arquivos repetidos são ignorados.
+- **Operação:** lembrete de Story com enquete, lista de publicações de vendidos para apagar no app, uso de armazenamento (`STORAGE_LIMIT_GB`), arquivamento de mídias de vendidos e métricas de publicações e falhas.
+
+As artes usam a fonte de `FONT_FILE` (padrão: Arial no Windows, DejaVu na imagem Docker). No contêiner, `IMPORT_DIRECTORY` e `AUDIO_DIRECTORY` precisam apontar para pastas montadas como volume, que o `compose.yaml` não define.
 
 ## Publicação real
 
@@ -29,7 +42,7 @@ Antes de publicar na conta principal, siga [VALIDACAO_API.md](VALIDACAO_API.md) 
 
 ## Comportamento e limites
 
-- O planejador cria até dez horários por dia, em Brasília. Marcar um carro como vendido cancela jobs pendentes imediatamente.
+- O planejador cria até dez horários de Story por dia, em Brasília. Marcar um carro como vendido cancela jobs pendentes imediatamente.
 - Alterações de pausa e horários são validadas antes de mudar o estado e revertidas se o salvamento falhar.
 - Uma falha conhecida gera alerta e até três tentativas, separadas por cinco minutos. Se o resultado da publicação for incerto, o job fica em `needs_review` para evitar repetição automática. Após conferir no Instagram, use os botões de confirmar, tentar novamente ou cancelar.
 - Uma interrupção enquanto um job está em processamento também exige revisão. Não há recuperação automática de um resultado que possa ter sido publicado.
@@ -61,4 +74,4 @@ No painel, selecione um arquivo JSON com uma lista de até 100 mídias (até 90 
 [{"carId":"ID_DO_CARRO", "url":"https://exemplo.com/foto.jpg", "type":"story-image"}]
 ```
 
-Use o ID de um carro disponível, obtido em `GET /api/state`. A API autenticada é `POST /api/media/import`, com corpo `{"media":[...]}`. Tipos: `story-image` e `story-video`. A importação ignora combinações carId/url/type já cadastradas e salva o lote de uma vez. Erros de validação ou persistência não deixam inclusões parciais. Em modo real, mantém a validação de mídia e hosts permitidos já existente. Esta entrega importa URLs, não pastas de arquivos nem feed/Reels. A análise das URLs ocorre sob o bloqueio de estado e pode atrasar outras operações durante o lote.
+Use o ID de um carro disponível, obtido em `GET /api/state`. A API autenticada é `POST /api/media/import`, com corpo `{"media":[...]}`. A importação ignora combinações carId/url/type já cadastradas e salva o lote de uma vez. Erros de validação ou persistência não deixam inclusões parciais. Em modo real, mantém a validação de mídia e hosts permitidos já existente. O campo `type` aceita `story-image`, `story-video`, `feed-image` e `reel`. A análise das URLs ocorre sob o bloqueio de estado e pode atrasar outras operações durante o lote.

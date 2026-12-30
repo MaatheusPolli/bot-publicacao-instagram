@@ -28,24 +28,56 @@ export class InstagramClient {
     return total - used;
   }
 
-  async publishStory(media, beforePublish = () => {}) {
-    if (!['story-image', 'story-video'].includes(media.type)) throw new Error('Tipo de Story inválido');
-    const fields = { media_type: 'STORIES', [media.type === 'story-image' ? 'image_url' : 'video_url']: media.url };
+  async createContainer(fields) {
     const container = await this.request(`${this.userId}/media`, fields);
     if (!container.id) throw new Error('Contêiner sem identificador');
+    return container.id;
+  }
+
+  async waitFinished(containerId) {
     for (let attempt = 0; attempt < 5; attempt++) {
       await this.sleep(60_000);
-      const status = (await this.status(container.id)).status_code;
-      if (status === 'FINISHED') {
-        await beforePublish();
-        let result;
-        try { result = await this.request(`${this.userId}/media_publish`, { creation_id: container.id }); }
-        catch (error) { throw new UncertainPublicationError(`Resultado incerto para contêiner ${container.id}; verifique no Instagram antes de tentar novamente`, { cause: error }); }
-        if (!result.id) throw new UncertainPublicationError(`Publicação do contêiner ${container.id} sem identificador; verifique no Instagram antes de tentar novamente`);
-        return { id: result.id, containerId: container.id };
-      }
+      const status = (await this.status(containerId)).status_code;
+      if (status === 'FINISHED') return;
       if (status === 'ERROR' || status === 'EXPIRED') throw new Error(`Processamento: ${status}`);
     }
-    throw new Error(`Processamento do contêiner ${container.id} não terminou; reconciliação necessária`);
+    throw new Error(`Processamento do contêiner ${containerId} não terminou; reconciliação necessária`);
+  }
+
+  async containerFields(media, { caption, shareToFeed = true }) {
+    const tags = extra => media.mentions?.length ? { user_tags: JSON.stringify(media.mentions.map(username => ({ username, ...extra }))) } : {};
+    const text = caption ? { caption } : {};
+    switch (media.type) {
+      case 'story-image': return { media_type: 'STORIES', image_url: media.url, ...tags() };
+      case 'story-video': return { media_type: 'STORIES', video_url: media.url, ...tags() };
+      case 'feed-image': return { image_url: media.url, ...text, ...tags({ x: 0.5, y: 0.5 }) };
+      case 'reel': return { media_type: 'REELS', video_url: media.url, share_to_feed: String(shareToFeed), ...text, ...tags() };
+      case 'carousel': {
+        const children = [];
+        for (const url of media.urls) {
+          const child = await this.createContainer({ image_url: url, is_carousel_item: 'true' });
+          await this.waitFinished(child);
+          children.push(child);
+        }
+        return { media_type: 'CAROUSEL', children: children.join(','), ...text };
+      }
+      default: throw new Error('Tipo de mídia inválido');
+    }
+  }
+
+  async publish(media, { caption, shareToFeed, beforePublish = () => {} } = {}) {
+    const containerId = await this.createContainer(await this.containerFields(media, { caption, shareToFeed }));
+    await this.waitFinished(containerId);
+    await beforePublish();
+    let result;
+    try { result = await this.request(`${this.userId}/media_publish`, { creation_id: containerId }); }
+    catch (error) { throw new UncertainPublicationError(`Resultado incerto para contêiner ${containerId}; verifique no Instagram antes de tentar novamente`, { cause: error }); }
+    if (!result.id) throw new UncertainPublicationError(`Publicação do contêiner ${containerId} sem identificador; verifique no Instagram antes de tentar novamente`);
+    return { id: result.id, containerId };
+  }
+
+  async publishStory(media, beforePublish) {
+    if (!['story-image', 'story-video'].includes(media.type)) throw new Error('Tipo de Story inválido');
+    return this.publish(media, { beforePublish });
   }
 }

@@ -9,6 +9,6 @@
     "validate:instagram": "node --env-file-if-exists=.env scripts/validate-instagram.mjs",
     "measure:media": "node scripts/measure-media.mjs",
     "backup": "node scripts/backup.mjs",
-    "check": "node --check scripts/validate-instagram.mjs && node --check scripts/measure-media.mjs && node --check src/server.mjs"
+    "check": "node scripts/check.mjs"
   }
 }

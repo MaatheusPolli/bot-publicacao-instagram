@@ -9,7 +9,7 @@ export async function importMedia(state, rows, validate, save) {
   for (const [index, row] of rows.entries()) {
     try {
       if (!row || typeof row !== 'object') throw Error('Linha inválida');
-      const media = createMedia({ carId: row.carId, url: row.url, type: row.type });
+      const media = createMedia({ carId: row.carId, url: row.url, type: row.type, embeddedPrice: row.embeddedPrice ?? null, mentions: row.mentions });
       if (!state.cars.some(car => car.id === media.carId && car.status === 'available')) throw Error('Carro indisponível');
       if (!seen.has(key(media))) { seen.add(key(media)); pending.push(media); }
     } catch (error) { throw Error(`Linha ${index + 1}: ${error.message}`); }

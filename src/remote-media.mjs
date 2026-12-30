@@ -2,17 +2,18 @@ import { mkdtemp, open, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, extname } from 'node:path';
 import { probeMedia } from './media.mjs';
+import { MEDIA_TYPES } from './formats.mjs';
 
 export async function validateRemoteMedia(url, type, { allowedHosts, fetcher = fetch, analyzer = probeMedia } = {}) {
-  if (!['story-image','story-video'].includes(type)) throw new Error('Tipo de mídia inválido');
+  const spec = Object.hasOwn(MEDIA_TYPES, type) ? MEDIA_TYPES[type] : null;
+  if (!spec) throw new Error('Tipo de mídia inválido');
   const parsed = new URL(url);
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !/^[\x00-\x7F]+$/.test(url)) throw new Error('URL HTTPS ASCII inválida');
   if (!allowedHosts?.includes(parsed.hostname.toLowerCase())) throw new Error('Host de mídia não autorizado');
   const extension = extname(parsed.pathname).toLowerCase();
-  if (type === 'story-image' && !['.jpg','.jpeg'].includes(extension)) throw new Error('Imagem JPEG obrigatória');
-  if (type === 'story-video' && !['.mp4','.mov'].includes(extension)) throw new Error('Vídeo MP4 ou MOV obrigatório');
-  const limit = type === 'story-image' ? 8_000_000 : 100_000_000;
-  const response = await fetcher(parsed, { redirect: 'manual', signal: AbortSignal.timeout(30_000) });
+  if (!spec.extensions.includes(extension)) throw new Error(spec.kind === 'image' ? 'Imagem JPEG obrigatória' : 'Vídeo MP4 ou MOV obrigatório');
+  const limit = spec.maxBytes;
+  const response = await fetcher(parsed, { redirect: 'manual', signal: AbortSignal.timeout(spec.maxBytes > 100_000_000 ? 5 * 60_000 : 30_000) });
   if (response.status >= 300 && response.status < 400) throw new Error('URL de mídia com redirecionamento');
   if (!response.ok) throw new Error(`Mídia indisponível: HTTP ${response.status}`);
   if (Number(response.headers.get('content-length')) > limit) throw new Error('Mídia acima do limite');

@@ -2,22 +2,29 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { extname } from 'node:path';
 import { stat } from 'node:fs/promises';
+import { MEDIA_TYPES } from './formats.mjs';
 
 const execFileAsync = promisify(execFile);
 
 export function validateMediaDetails(type, details) {
+  const spec = Object.hasOwn(MEDIA_TYPES, type) ? MEDIA_TYPES[type] : null;
+  if (!spec) return ['Tipo de mídia inválido'];
   const issues = [];
-  if (type === 'story-image') {
-    if (!['.jpg', '.jpeg'].includes(details.extension) || !['mjpeg', 'jpeg'].includes(details.format)) issues.push('A imagem deve ser JPEG');
-    if (details.bytes > 8_000_000) issues.push('A imagem excede 8 MB');
-  } else if (type === 'story-video') {
-    if (!['.mp4', '.mov'].includes(details.extension)) issues.push('O vídeo deve ser MP4 ou MOV');
-    if (details.bytes > 100_000_000) issues.push('O vídeo excede 100 MB');
+  const megabytes = spec.maxBytes / 1_000_000;
+  if (spec.kind === 'image') {
+    if (!spec.extensions.includes(details.extension) || !['mjpeg', 'jpeg'].includes(details.format)) issues.push('A imagem deve ser JPEG');
+    if (details.bytes > spec.maxBytes) issues.push(`A imagem excede ${megabytes} MB`);
+    if (spec.minWidth && !(details.width >= spec.minWidth && details.width <= spec.maxWidth)) issues.push(`Largura deve estar entre ${spec.minWidth} e ${spec.maxWidth} px`);
+    const ratio = details.width / details.height;
+    if (spec.minRatio && !(ratio >= spec.minRatio && ratio <= spec.maxRatio)) issues.push('Proporção deve estar entre 4:5 e 1.91:1');
+  } else {
+    if (!spec.extensions.includes(details.extension)) issues.push('O vídeo deve ser MP4 ou MOV');
+    if (details.bytes > spec.maxBytes) issues.push(`O vídeo excede ${megabytes} MB`);
     if (!['h264', 'hevc'].includes(details.videoCodec)) issues.push('Codec de vídeo inválido');
     if (details.audioCodec !== 'aac') issues.push('Áudio deve ser AAC');
-    if (!(details.duration >= 3 && details.duration <= 60)) issues.push('Duração deve estar entre 3 e 60 segundos');
+    if (!(details.duration >= spec.minSeconds && details.duration <= spec.maxSeconds)) issues.push(`Duração deve estar entre ${spec.minSeconds} e ${spec.maxSeconds} segundos`);
     if (!(details.fps >= 23 && details.fps <= 60)) issues.push('FPS deve estar entre 23 e 60');
-  } else issues.push('Tipo de mídia inválido');
+  }
   if (!(details.width > 0 && details.height > 0)) issues.push('Dimensões indisponíveis');
   return issues;
 }
